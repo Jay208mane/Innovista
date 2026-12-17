@@ -1,0 +1,187 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Firebase verifies the signed ID token before exposing custom claims to rules.
+    function isAdmin() {
+      return request.auth != null && request.auth.token.admin == true;
+    }
+
+    // Require bounded, non-empty strings for public submission fields.
+    function boundedString(value, maxLength) {
+      return value is string &&
+        value.size() > 0 &&
+        value.size() <= maxLength &&
+        value.matches('.*\\S.*');
+    }
+
+    function validEmail(value) {
+      return value is string &&
+        value.size() <= 254 &&
+        value.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    // Optional form values may be omitted or supplied as bounded strings.
+    function optionalString(data, field, maxLength) {
+      return !data.keys().hasAny([field]) ||
+        (data[field] is string && data[field].size() <= maxLength);
+    }
+
+    // Match the exact payload written by submitContactEnquiry; clients cannot set workflow state.
+    function validContactEnquiry() {
+      let data = request.resource.data;
+      return data.keys().hasAll([
+          'fullName', 'companyName', 'email', 'phone', 'subject', 'message', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'fullName', 'companyName', 'email', 'phone', 'subject', 'message', 'status', 'createdAt'
+        ]) &&
+        boundedString(data.fullName, 120) &&
+        boundedString(data.companyName, 160) &&
+        validEmail(data.email) &&
+        boundedString(data.phone, 40) &&
+        boundedString(data.subject, 160) &&
+        boundedString(data.message, 10000) &&
+        data.status == 'new' &&
+        data.createdAt is timestamp &&
+        data.createdAt == request.time;
+    }
+
+    // Match the exact payload written by submitQuoteRequest, including its initial status.
+    function validQuoteRequest() {
+      let data = request.resource.data;
+      return data.keys().hasAll([
+          'fullName', 'companyName', 'email', 'phone', 'industry', 'productCategory',
+          'projectSummary', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'fullName', 'companyName', 'email', 'phone', 'industry', 'productCategory',
+          'subSolution', 'targetCycleTime', 'projectSummary', 'status', 'createdAt'
+        ]) &&
+        boundedString(data.fullName, 120) &&
+        boundedString(data.companyName, 160) &&
+        validEmail(data.email) &&
+        boundedString(data.phone, 40) &&
+        boundedString(data.industry, 160) &&
+        boundedString(data.productCategory, 160) &&
+        optionalString(data, 'subSolution', 240) &&
+        optionalString(data, 'targetCycleTime', 120) &&
+        boundedString(data.projectSummary, 10000) &&
+        data.status == 'pending_review' &&
+        data.createdAt is timestamp &&
+        data.createdAt == request.time;
+    }
+
+    function validPublicSiteSettings() {
+      let data = request.resource.data;
+      return data.keys().hasAll(['email', 'phone', 'address', 'updatedAt']) &&
+        data.keys().hasOnly(['email', 'phone', 'address', 'createdAt', 'updatedAt']) &&
+        data.email is string && data.email.size() <= 254 &&
+        data.phone is string && data.phone.size() <= 100 &&
+        data.address is string && data.address.size() <= 2000 &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time &&
+        (!data.keys().hasAny(['createdAt']) || data.createdAt is timestamp);
+    }
+
+    // Catalog data is intentionally public for the website; only admins can change it.
+    match /products/{documentId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Project data is public for the website; only admins can change it.
+    match /projects/{documentId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Industry content is public; only admins can manage it.
+    match /industries/{documentId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Gallery content is public; only admins can manage it.
+    match /galleryItems/{documentId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Visitors may create validated enquiries, but submissions remain private.
+    match /contactEnquiries/{documentId} {
+      allow create: if validContactEnquiry();
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Visitors may create validated quote requests, but submissions remain private.
+    match /quoteRequests/{documentId} {
+      allow create: if validQuoteRequest();
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Customer records contain personal and business contact information.
+    match /customers/{documentId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Lead records and pipeline details are administrator-only.
+    match /leads/{documentId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Follow-up schedules and notes are administrator-only.
+    match /followUps/{documentId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Quotations can expose commercial terms and are administrator-only.
+    match /quotations/{documentId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Customer activity history is administrator-only.
+    match /activities/{documentId} {
+      allow read, write: if isAdmin();
+    }
+
+    // The legacy/general inquiry collection is private; public forms use contactEnquiries.
+    match /inquiries/{documentId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Website settings are private and can only be managed by administrators.
+    match /siteSettings/{documentId} {
+      allow read, write: if isAdmin();
+    }
+
+    // The single public settings document contains only fields intended for display on the website.
+    match /publicSiteSettings/{documentId} {
+      allow read: if documentId == 'website';
+      allow create, update: if isAdmin() && documentId == 'website' && validPublicSiteSettings();
+      allow delete: if isAdmin() && documentId == 'website';
+    }
+
+    // Admin claims are provisioned only through trusted server-side tooling, never the client SDK.
+    match /admins/{documentId} {
+      allow read, write: if false;
+    }
+
+    // Analytics events are not client-writable; trusted backend code uses the Admin SDK.
+    match /productEvents/{documentId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Aggregated analytics are written by trusted backend code only.
+    match /analyticsDaily/{documentId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Deny every collection and nested path not explicitly listed above.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "name": "innovista-automation",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "admin:provision": "tsx scripts/provision-admin.ts",
+    "test:firestore-rules": "firebase emulators:exec --only firestore --project demo-innovista-automation \"tsx --test tests/firestore.rules.test.ts\"",
+    "test:storage-rules": "firebase emulators:exec --only storage --project demo-innovista-automation \"tsx --test tests/storage.rules.test.ts\"",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "firebase": "^11.10.0",
+    "framer-motion": "^11.15.0",
+    "gsap": "^3.12.5",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^7.1.1"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "@tailwindcss/vite": "^4.0.0",
+    "@types/react": "^18.3.33",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^4.3.4",
+    "firebase-admin": "^14.7.0",
+    "firebase-tools": "^15.40.0",
+    "tailwindcss": "^4.0.0",
+    "tsx": "^4.23.16",
+    "typescript": "~5.6.2",
+    "vite": "^6.0.5"
+  }
+}
